@@ -109,7 +109,7 @@ class SambaClient(object):
              domain=None, resolve_order=None, port=None, ip=None,
              terminal_code=None, buffer_size=None, debug_level=None,
              config_file=None, logdir=None, netbios_name=None, kerberos=False,
-             runcmd_attemps=1):
+             workgroup=None, runcmd_attemps=1):
         self.path = '//%s/%s' % (server, share)
         smbclient_cmd = ['smbclient', self.path]
         self.debug_level = 0
@@ -137,6 +137,8 @@ class SambaClient(object):
             smbclient_cmd.extend(['-s', config_file])
         if logdir:
             smbclient_cmd.extend(['-l', logdir])
+        if workgroup:
+            smbclient_cmd.extend(['-W', workgroup])
         if not kerberos:
             self.auth = {'username': username}
             # some connections use server address as domain
@@ -148,30 +150,30 @@ class SambaClient(object):
             fd, self.auth_filename = tempfile.mkstemp(prefix="smb.auth.")
             auth_file = os.fdopen(fd, 'w+b')
             auth_file.write('\n'.join('%s=%s' % (k, v)
-                for k, v in self.auth.iteritems()))
+                                      for k, v in self.auth.items()).encode('utf-8'))
             auth_file.close()
             smbclient_cmd.extend(['-A', self.auth_filename])
         if netbios_name:
             smbclient_cmd.extend(['-n', netbios_name])
         self.runcmd_num_of_attemps = runcmd_attemps
         self._runcmd_attemps = 1
-        self._smbclient_cmd = smbclient_cmd
+        self._smbclient_cmd = [x.encode('utf8') for x in smbclient_cmd]
         self._open_files = weakref.WeakKeyDictionary()
 
     def _raw_runcmd(self, command):
         # run-a-new-smbclient-process-each-time implementation
         # TODO: Launch and keep one smbclient running
-        cmd = self._smbclient_cmd + ['-c', command.encode('utf8')]
+        cmd = self._smbclient_cmd + [b'-c', command.encode('utf8')]
         p = subprocess.Popen(cmd,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        result = p.communicate()[0].strip()
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        result = p.communicate()[0].strip().decode('utf8')
         if p.returncode != 0 and self.runcmd_num_of_attemps:
             if self._runcmd_attemps < self.runcmd_num_of_attemps:
                 self._runcmd_attemps += 1
-                print u"Number of attemps: %s (cmd: %s)" % (
-                    self._runcmd_attemps,cmd)
+                print(u"Number of attemps: %s (cmd: %s)" % (
+                    self._runcmd_attemps, (b' '.join(cmd).decode('utf8'))))
                 return self._raw_runcmd(command)
-            raise SambaClientError("Error on %r: %r" % (' '.join(cmd), result))
+            raise SambaClientError(u"Error on %r: %r" % (b' '.join(cmd).decode('utf8'), result))
         self._runcmd_attemps = 1
         return result
 
@@ -186,7 +188,7 @@ class SambaClient(object):
         data = self._runcmd(cmd, *args).strip()
         # debug_level > 0 generate output here
         if not self.debug_level and data and not _smb_header_re.match(data):
-            raise SambaClientError("Error on %r: %r" % (cmd, data))
+            raise SambaClientError("Error on %r: %r" % (b' '.join(cmd).decode('utf8'), data))
         return data
 
     def _acl(self, path, add=None, modify=None, delete=None, define=None):
@@ -207,8 +209,8 @@ class SambaClient(object):
         else:
             cmd.extend(('-U', r'%(domain)s\%(username)s%%%(password)s' % self.auth))
         p = subprocess.Popen(cmd,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        data = p.communicate()[0].strip()
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        data = p.communicate()[0].strip().decode('utf-8')
         if p.returncode != 0:
             raise SambaClientError(
                 'Error dealing with access control lists: %r' % data)
@@ -256,7 +258,6 @@ class SambaClient(object):
                 name, modes, size, date = m.groups()
                 if name == '.' or name == '..':
                     continue
-                name = name.decode('utf-8')
                 size = int(size)
                 # Resets locale to "C" to parse english date properly
                 # (non thread-safe code)
@@ -289,7 +290,7 @@ class SambaClient(object):
 
     def _getfile(self, path):
         try:
-            f = self.glob(path).next()
+            f = next(self.glob(path))
         except StopIteration:
             raise SambaClientError('Path not found: %r' % path)
         return f
@@ -424,9 +425,10 @@ class SambaClient(object):
         if not self._kerberos:
             try:
                 _unlink(self.auth_filename)
-            except OSError, e:
+            except OSError as e:
                 if e.errno != _errno_ENOENT:
-                    raise # unrelated error
+                    raise  # unrelated error
+
 
 class _SambaFile(object):
     """
@@ -464,8 +466,8 @@ class _SambaFile(object):
         self._file.close()
         try:
             self._flush()
-        except SambaClientError,err:
-            pass # fail silently because upload_update can break close
+        except SambaClientError as err:
+            pass  # fail silently because upload_update can break close
         self.open = False
         self._unlink()
 
