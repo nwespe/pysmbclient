@@ -40,7 +40,7 @@ Usage example:
 from distutils.core import setup
 
 setup(name='PySmbClient',
-          version='0.1.2',
+          version='0.1.5-NMW.1',
           description="A convenient smbclient wrapper",
           long_description=__doc__,
           author="nosklo",
@@ -52,6 +52,7 @@ setup(name='PySmbClient',
             'License :: OSI Approved :: GNU General Public License (GPL)',
             'Operating System :: POSIX',
             'Programming Language :: Python :: 2.6',
+            'Programming Language :: Python :: 3',
             'Topic :: Software Development :: Libraries :: Python Modules',
             'Topic :: System :: Filesystems',
             'Topic :: System :: Networking',
