@@ -83,7 +83,7 @@ $
 
 
 _file_re = re.compile(r"""
-\s{2}               # file lines start with 2 spaces
+\s{0,2}               # file lines start with 2 spaces
 (.*?)\s+            # capture filename non-greedy, eating remaining spaces
 ([ADHSR]*)          # capture file mode
 \s+                 # after the mode you can have any number of spaces
